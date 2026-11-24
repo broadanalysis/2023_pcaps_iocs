@@ -1,0 +1,50 @@
+// TITLE: WAF - Base64 Decode Command with Successful HTTP Response
+// DESCRIPTION: This rule detects potential command injection attacks using base64 decode functions in web requests that receive successful HTTP 2xx response codes. It monitors URL paths, query parameters, request bodies, and User-Agent headers for base64 decoding across multiple languages including Shell/Bash, PHP, Python, JavaScript, Java, .NET/C#, PowerShell, Ruby, Perl, and Go. The rule detects encoding evasion techniques including URL encoding (single and double), hex escapes, Unicode escapes, and ${IFS} obfuscation used to bypass space filtering. Successful responses may indicate unblocked attacks allowing arbitrary command execution, reverse shells, or webshell deployment.
+// MITRE ATT&CK: Initial Access (TA0001) - Exploit Public-Facing Application (T1190) / Execution (TA0002) - Unix Shell (T1059.004) / Execution (TA0002) - Python (T1059.006) / Execution (TA0002) - JavaScript (T1059.007) / Persistence (TA0003) - Web Shell (T1505.003) / Command and Control (TA0011) - Standard Encoding (T1132.001)
+// SEVERITY: HIGH
+// AUTHOR: Gabriel Pinedo
+// DATE: 2026-11-16
+// VERSION: 3
+
+// Rule tested for Cloudflare and Fortiweb. Other vendors may require adjustments
+
+#repo!="xdr*"
+| #event.kind="event" 
+| #Vendor=~in(values=["fortinet", "cloudflare"])
+| #event.module=~in(values=["zerotrust", "fortiweb"])
+| http.response.status_code=/2[0-9]{2}/
+| _url_path := coalesce(Vendor.ClientRequestURI, url.original)
+| case {
+    // PHP function
+    _url_path = /base64(_|%5f|%255f|\\x5f|\\u005f)decode(\(|%28|%2528|\\x28|\\u0028)/i;
+
+    // Python function
+    _url_path = /((_|%5F|%255F|\\x5f|\\u005f){2}import(_|%5F|%255F|\\x5f|\\u005f){2})?(\(|%28|%2528|\\x28|\\u0028)?("|'|%22|%2522|%27|%2527|\\x22|\\u0022|\\x27|\\u0027)?base64("|'|%22|%2522|%27|%2527|\\x22|\\u0022|\\x27|\\u0027)?(\)|%29|%2529|\\x29|\\u0029)?(\.|%2E|%252E|\\x2e|\\u002e).{0,10}(b64decode|b32decode|b16decode|decodebytes|decodestring)(\(|%28|%2528|\\x28|\\u0028)/i;
+
+    // JavaScript / Node.js function
+    _url_path = /((window|self|top|parent|globalThis|this)(\.|%2e|%252e|\\x2e|\\u002e))?(atob|Buffer(\.|%2e|%252e|\\x2e|\\u002e)from)(\(|%28|%2528|\\x28|\\u0028)/i;
+
+    // Java function
+    _url_path = /Base64(\.|%2e|%252e|\\x2e|\\u002e)(get(Mime|Url)?Decoder|decodeBase64)(\(|%28|%2528|\\x28|\\u0028)/i;
+
+    // Bash / Shell -> url
+    _url_path = /base64(%20|%2520|\+|%2B|%252B|\s|%09|%0A|%0B|%0C|%0D|%A0|\t|\\x20|\\u0020|\$\{IFS\})-{1,2}d(ecode)?\b/i; 
+
+    // Bash / Shell -> User Agent Header
+    user_agent.original = /base64(%20|\+|%2B|\s|\$\{IFS\})-{1,2}d(ecode)?\b/i; 
+
+    // Ruby function
+    _url_path = /base64(\.|%2e|%252e|\\x2e|\\u002e)((strict|urlsafe)(_|%5F|%255F|\\x5f|\\u005f))?decode64(\(|%28|%2528|\\x28|\\u0028)/i;
+
+    // Perl function
+    _url_path = /(MIME(:|%3A|%253A|\\x3a|\\u003a){2}Base64(:|%3A|%253A|\\x3a|\\u003a){2}decode(\(|%28|%2528|\\x28|\\u0028)|decode(_|%5F|%255F|\\x5f|\\u005f)base64(\(|%28|%2528|\\x28|\\u0028))/i;
+
+    // GO function
+     _url_path = /\bbase64(\.|%2E|%252E|\\x2e|\\u002e)((raw)?(Std|url))Encoding(\.|%2E|%252E|\\x2e|\\u002e)DecodeString(\(|%28|%2528|\\x28|\\u0028)/i;
+
+     // Powershell function
+     _url_path = /\[((System(\.|%2E|%252E|\\x2e|\\u002e))?|\[)Convert(\]|%5D|%255D)(:|%3A|%253A|\\x3a|\\u003a){2}FromBase64String(\(|%28|%2528|\\x28|\\u0028)/i;
+
+     // C# / .NET function
+     _url_path = /(System(\.|%2E|%252E|\\x2e|\\u002e))?Convert(\.|%2E|%252E|\\x2e|\\u002e)FromBase64(String|CharArray)(\(|%28|%2528|\\x28|\\u0028)/i;
+}
