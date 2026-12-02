@@ -1,0 +1,28 @@
+#repo!=base_sensor
+
+// Normalize User-Agent values across different vendor-specific data source fields.
+
+// Use the field name that matches the User-Agent field available in your data 
+| user_agent_value := coalesce([
+    http.user_agent,
+    user_agent.original,
+    user_agent,
+    useragent,
+    http_user_agent,
+    UserAgent,
+    userAgent,
+    ClientRequestUserAgent,
+    RequestClientApplication,
+    cs_user_agent,
+    csUserAgent,
+    agent
+])
+
+// Filter HTTP requests containing ARTEX-related user agents
+| (
+    user_agent_value = /artex/i
+    or user_agent_value = /scopeweaver/i
+    or user_agent_value = /spa-api-recon|spa[-_]/i
+    or user_agent_value = /reconprobe\/|azure-toolkit\//i
+    or user_agent_value = /norma\//i
+)
