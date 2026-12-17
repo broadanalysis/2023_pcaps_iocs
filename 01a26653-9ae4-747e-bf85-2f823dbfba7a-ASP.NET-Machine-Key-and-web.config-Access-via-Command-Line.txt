@@ -1,0 +1,19 @@
+// TITLE: ASP.NET Machine Key and web.config Access via Command Line
+// DESCRIPTION: Detects command-line access to ASP.NET key material (web.config, machine.config, validationKey, decryptionKey, aspnet_regiis key export, appcmd config listing). A dynamic Severity field is assigned to each hit: Critical when the parent is w3wp.exe, High when key values or exports are referenced directly, and Medium otherwise. Does not cover key reads performed inside the w3wp process itself.
+// MITRE ATT&CK: Credential Access (TA0006) - Unsecured Credentials: Credentials In Files (T1552.001) | Discovery (TA0007) - File and Directory Discovery (T1083) | Collection (TA0009) - Data from Local System (T1005) | Execution (TA0002) - Command and Scripting Interpreter (T1059)
+// SEVERITY: High (dynamic per hit: Critical / High / Medium)
+// AUTHOR: Gabriel Pinedo
+// DATE: 2026-12-11
+// VERSION: 1
+#event_simpleName=ProcessRollup2 event_platform=Win
+| CommandLine=/(web\.config|machine\.config|machineKey|validationKey|decryptionKey|aspnet_regiis[^\r\n]*\s-p(x|e|d|def|a)\b|appcmd[^\r\n]*(list\s+config|machineKey)|Microsoft\.Web\.Administration|MachineKeySection)/i
+// Normal IIS management processes - review before excluding further
+| FileName!=/^(w3wp|inetmgr|iisexpress|msdeploy|WebPlatformInstaller)\.exe$/i
+| case {
+    ParentBaseFileName=/^w3wp\.exe$/i | Severity:="Critical" ;
+    CommandLine=/(validationKey|decryptionKey|aspnet_regiis[^\r\n]*\s-px)/i | Severity:="High" ;
+    * | Severity:="Medium" ;
+  }
+| match(file="aid_master_main.csv", field=aid, include=[ComputerName], strict=false)
+| table([@timestamp, Severity, aid, ComputerName, UserName, ParentBaseFileName, FileName, CommandLine], limit=1000)
+| sort(Severity, order=asc)
